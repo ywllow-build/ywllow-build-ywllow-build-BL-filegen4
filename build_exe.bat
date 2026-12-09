@@ -1,22 +1,29 @@
 @echo off
 REM ------------------------------------------------------------------
-REM  Builds BulkFileGenerator.exe (Windows). Run this from the folder
-REM  that contains BulkFileGenerator.py, bulk_engine.py, patterns.py,
-REM  xls_support.py, txt_support.py, csv_support.py, ui.html,
-REM  make_bundle.py and config.json. Needs Python 3.9+ on PATH.
+REM  Builds BulkFileGenerator.exe (Windows), installing packages from
+REM  the company Artifactory mirror. Run it from the project folder.
+REM  Needs Python 3.9+ on PATH.
 REM
-REM  The project list (config.json) and the page (ui.html) are packed
-REM  INSIDE the .exe, so people using it see no code or settings files.
-REM  To change the projects: edit config.json here and run this again.
+REM  The Artifactory address (with your user and token) is NOT kept in
+REM  this file. Set it once for your Windows user, in Command Prompt:
+REM      setx ARTIF_URL "https://<user>:<token>@<artifactory address>/simple"
+REM  then open a new Command Prompt and run this file.
 REM ------------------------------------------------------------------
 cd /d "%~dp0"
 
-echo Installing build requirements...
-python -m pip install --upgrade -r requirements.txt pyinstaller || goto :fail
+if "%ARTIF_URL%"=="" (
+  echo ARTIF_URL is not set. See the note at the top of this file.
+  goto :fail
+)
 
+echo Installing build requirements from Artifactory...
+python -m pip install --index-url %ARTIF_URL% --default-timeout=1000 --upgrade -r requirements.txt pyinstaller || goto :fail
+
+echo.
 echo Packing the project list and the page into the app...
 python make_bundle.py || goto :fail
 
+echo.
 echo Building the .exe...
 python -m PyInstaller --noconfirm --clean --onefile ^
   --name BulkFileGenerator ^
@@ -24,6 +31,7 @@ python -m PyInstaller --noconfirm --clean --onefile ^
   --hidden-import _bundled --hidden-import clr ^
   --collect-all webview --collect-all pythonnet --collect-all clr_loader ^
   BulkFileGenerator.py || goto :fail
+
 del /q _bundled.py 2>nul
 if exist dist\config.json del /q dist\config.json
 
@@ -36,6 +44,6 @@ exit /b 0
 :fail
 del /q _bundled.py 2>nul
 echo.
-echo Build failed - see the messages above.
+echo ERROR: Build failed - see the messages above.
 pause
 exit /b 1
